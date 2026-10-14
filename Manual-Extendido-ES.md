@@ -150,6 +150,34 @@
 - 65 TF Lab: modelos yamnet/musicnn/musictag/clap_onnx/clip_vitb16_onnx/musicgen_tflite/sentence_t5_tflite; respeta `DJPT_OFFLINE`/`DJPT_TF_MOCK`; genera embeddings/tags/similarity/anomalies/segments/loudness/matching/video_tags/music_tags/mastering TSV. Advierte y cae a mock si falta runtime.
 - 66 Plan LUFS (pyloudnorm+soundfile opcional); 67 Auto-cues (onsets/segmentos con librosa).
 
+#### Modelos TF Lab & modo offline primero
+`DJPT_OFFLINE=1` mantiene cualquier comando del TF Lab en modo heurístico/mock. Si lo desactivas (`DJPT_OFFLINE=0` o no usas `--offline`) y tienes los runtimes opcionales (`onnxruntime`, `tflite-runtime`, `tensorflow`), los flujos del menú 65 cargan:
+  * TensorFlow Hub: `yamnet`, `musicnn`, `musictag`.
+  * ONNX: `clap_onnx` (audio+texto), `clip_vitb16_onnx` (video), `sentence_t5_tflite` (prompts de texto).
+  * TFLite: `musicgen_tflite` (embeddings/tags ligeros).
+Descarga los pesos con `./lib/ml_tf.py download_model --name <model>` (o la opción 65.15) y guárdalos en `_DJProducerTools/venv/models` o `DJPT_MODELS_DIR`. Si falta un runtime, el script avisa y utiliza hash/heurísticos sin interrumpir el flujo.
+
+`music_tags` combina embeddings de CLAP con los prompts `MUSIC_TAG_PROMPTS`, mientras `video_tags` extrae keyframes con ffmpeg y aplica CLIP. Matching/anomalies/segments/loudness/mastering reutilizan embeddings mediante `DJPT_SHARED_CORPUS`/`SHARED_CORPUS_DIR`, de modo que un análisis profundo por disco se reaprovecha en otros entornos.
+
+#### Metadata online con MusicBrainz
+El reporte maestro (menú 65.14) admite `--online`/`--query` para consultar MusicBrainz y añadir título/artista/fecha en `reports/ml_master_report.tsv`. Respeta `DJPT_OFFLINE`: la consulta solo ocurre si activas `--online`. Úsalo cuando quieras contrastar tu análisis local con metadata oficial.
+
+### Reconocimiento Acústico Resiliente con ShazamIO (Menú Integraciones - Opción 9)
+Diseñado para identificar canciones completas, vinilos ripeados, chops de samples y pistas sin tags en los tres sistemas del ecosistema:
+- **Akai MPC Sample** (`/Volumes/MPCSMPL`): Identificación acústica de vinilos y samples huérfanos.
+- **Serato DJ Pro** (`/Volumes/SanDisk SSD/00_SERATO_MUSICA`): Resolución de "Track 01", sesiones en directo y pistas sin ID3.
+- **Producción & Ableton / SP-404** (`/Volumes/samsung PSSDT7`): Trazabilidad de stems y sample clearance.
+
+#### Arquitectura de Resiliencia en 5 Capas
+1. **Guardia Heurística**: Descarta de inmediato one-shots breves (<150 KB o <3.2s como kicks o snares aislados) para no desperdiciar cuota de red.
+2. **Caché SQLite Ultra-Rápida**: `~/.DJProducerTools/shazam_cache.db` con hash inteligente (primeros 128 KB + últimos 128 KB + tamaño total). Consultas repetidas responden en 0.001 ms (`[CACHE HIT]`).
+3. **Control Asíncrono de Concurrencia y Timeout**: `asyncio.Semaphore(3)` y timeout estricto de 8.0s por archivo para evitar cuelgues o bloqueos de sockets.
+4. **Sanitizador FFmpeg Desacoplado**: Si el header o contenedor de audio está malformado, extrae al vuelo un fragmento limpio PCM 16-bit 44.1 kHz.
+5. **Fallback Heurístico Offline**: Si no hay conexión o no existe coincidencia en la base de datos de Shazam, deduce Artista, Título Limpio y Versión/Mix a partir del nombre y ruta local sin lanzar jamás excepciones no controladas.
+
+Salida: reporte estructurado en TSV (`_DJProducerTools/reports/shazam_matches.tsv`) con columnas: `file_path`, `match_status`, `title`, `artist`, `album`, `genre`, `shazam_url`.
+
+
 ### Visuales / OSC / DMX (V)
 - V1 Ableton .als quick report; V2 Inventario visuales; V3 Envío plan DMX (ENTTEC dry-run por defecto, log de frames); V4/V5 reporte/plan de video; V6 resolución/duración; V7 visuales por resolución; V8 duplicados visuales; V9 plan optimizar; V10 playlist→OSC; V11 playlist→DMX; V12 presets DMX (ajusta canales/valores).
 
